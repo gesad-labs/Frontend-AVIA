@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { projetoService } from '../../services/projetoService'
 import { useAuth } from '../../hooks/useAuth'
@@ -5,32 +6,27 @@ import { temCargoGerente } from '../../utils/membros'
 import { getErrorMessage } from '../../utils/errors'
 import styles from './LeaveProjectModal.module.css'
 
-function mensagemDeErro(err, etapa, promovido) {
-  let msg
-  if (err?.status === 403) {
-    msg = etapa === 'promover'
-      ? 'Não foi possível transferir a gerência: seu usuário não tem permissão para essa ação.'
-      : 'Você não tem permissão para sair deste projeto. Peça a um gerente para remover você.'
-  } else {
-    msg = getErrorMessage(err, 'Erro ao sair do projeto. Tente novamente.')
-  }
+/* A mensagem do back vale também no 403. Se o sucessor já foi promovido e só a saída falhou,
+   avisa que o projeto agora tem 2 gerentes. */
+function mensagemDeErro(err, promovido) {
+  const msg = getErrorMessage(err)
   return promovido ? `${msg} (O novo gerente já foi definido; você pode tentar sair novamente.)` : msg
 }
 
 export default function LeaveProjectModal({ projectId, projectName, onClose, onLeft }) {
   const { user } = useAuth()
-  const [membros, setMembros]     = useState([])
-  const [loading, setLoading]     = useState(true)
+  const [membros, setMembros] = useState([])
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [successorId, setSuccessorId] = useState(null)
-  const [submitting, setSubmitting]   = useState(false)
-  const [error, setError]             = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
     projetoService.listarMembros(projectId)
       .then(data => { if (!cancelled) setMembros(Array.isArray(data) ? data : []) })
-      .catch(err => { if (!cancelled) setLoadError(getErrorMessage(err, 'Não foi possível carregar os membros do projeto.')) })
+      .catch(err => { if (!cancelled) setLoadError(getErrorMessage(err)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [projectId])
@@ -49,20 +45,20 @@ export default function LeaveProjectModal({ projectId, projectName, onClose, onL
     !loading && !loadError && Boolean(me) && souGerente && !soEu && (!precisaSucessor || successorId != null)
 
   async function handleConfirm() {
-    setSubmitting(true); setError('')
-    let etapa = 'sair'
+    setSubmitting(true)
+    setError('')
     let promovido = false
+
     try {
       if (precisaSucessor) {
-        etapa = 'promover'
         await projetoService.atualizarMembro(projectId, successorId, { cargo: 'GERENTE', papel: 'gerente' })
         promovido = true
-        etapa = 'sair'
       }
+
       await projetoService.removerMembro(projectId, me.email)
       onLeft?.()
     } catch (err) {
-      setError(mensagemDeErro(err, etapa, promovido))
+      setError(mensagemDeErro(err, promovido))
       setSubmitting(false)
     }
   }
@@ -118,7 +114,7 @@ export default function LeaveProjectModal({ projectId, projectName, onClose, onL
                     onChange={() => setSuccessorId(m.id)} />
                   <span className={styles.successorInfo}>
                     <span className={styles.successorName}>{m.nome || m.email}</span>
-                    <span className={styles.successorMeta}>{m.email} · {m.cargo}</span>
+                    <span className={styles.successorMeta}>{m.email} - {m.cargo}</span>
                   </span>
                 </label>
               ))}

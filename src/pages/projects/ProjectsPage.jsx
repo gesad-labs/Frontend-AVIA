@@ -2,10 +2,11 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { projetoService } from '../../services/projetoService'
 import { useAuth } from '../../hooks/useAuth'
-import LeaveProjectModal from '../../components/project/LeaveProjectModal'
-import { loadSavedStatuses, saveStatus, removeSavedStatus, lerArquivados } from '../../utils/projetoStatus'
 import styles from './ProjectsPage.module.css'
+import { souGerenteDoProjeto } from '../../utils/membros'
+import { loadSavedStatuses, saveStatus } from '../../services/projectStatusStore'
 
+import { getErrorMessage } from '../../utils/errors'
 /* ── Icons ── */
 const SearchIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -25,13 +26,6 @@ const XIcon = () => (
 const MoreIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
     <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
-  </svg>
-)
-const ExitIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-    <polyline points="16 17 21 12 16 7" />
-    <line x1="21" y1="12" x2="9" y2="12" />
   </svg>
 )
 const ChevronLeftIcon = () => (
@@ -88,12 +82,6 @@ const RefreshIcon = () => (
   </svg>
 )
 
-const LinkIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </svg>
-)
 const SettingsIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="3" />
@@ -113,9 +101,24 @@ const ListIcon = () => (
   </svg>
 )
 
-const FolderOpenIcon = () => (
+/* Icones do menu de contexto do card (14px viram 18px via CSS) */
+const ExternalLinkIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
+  </svg>
+)
+const ArchiveIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="5" rx="1" />
+    <path d="M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+    <path d="M12 11v6" /><polyline points="9 14 12 17 15 14" />
+  </svg>
+)
+const CopyIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="9" y="9" width="13" height="13" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 )
 
@@ -140,7 +143,7 @@ function avatarColor(seed) {
   return AVATAR_COLORS[h % AVATAR_COLORS.length]
 }
 
-const FILTERS = ['Todos', 'Em Andamento', 'Concluídos', 'Planejamento', 'Arquivados']
+const FILTERS = ['Todos', 'Em Andamento', 'Concluídos', 'Planejamento']
 const PAGE_SIZE = 8
 
 /* ── Role icons for step 2 ── */
@@ -168,8 +171,8 @@ const MailSmIcon = () => (
 
 // papel = PapelProjeto.getNomePapel() (lowercase). GERENTE not atribuível.
 const ROLE_OPTIONS = [
-  { label: 'Membro',       value: 'membro',       Icon: MemIcon },
-  { label: 'Visualizador', value: 'visualizador',  Icon: EyeSmIcon },
+  { label: 'Membro', value: 'membro', Icon: MemIcon },
+  { label: 'Visualizador', value: 'visualizador', Icon: EyeSmIcon },
 ]
 
 const AVATAR_BG = ['#f97316', '#0891b2', '#7c3aed', '#0369a1', '#15803d']
@@ -185,15 +188,15 @@ function initials(name = '') {
 /* ── Novo Projeto Modal (two-panel, two-step) ── */
 function NovoProjetoModal({ onClose, onSuccess }) {
   const { user } = useAuth()
-  const [step, setStep]           = useState(1)
+  const [step, setStep] = useState(1)
   const [novoProjeto, setNovoProjeto] = useState(null)
-  const [form, setForm]           = useState({ nome: '', descricao: '', metodologia: '' })
-  const [loading, setLoading]     = useState(false)
-  const [error, setError]         = useState('')
+  const [form, setForm] = useState({ nome: '', descricao: '', metodologia: '' })
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   // step 2 — papel = PapelProjeto value, cargo = CargoProjeto default
   const [emailConvidado, setEmailConvidado] = useState('')
-  const [roleSel, setRoleSel]     = useState('membro')
-  const [staged, setStaged]       = useState([])   // { email, papel, nome }
+  const [roleSel, setRoleSel] = useState('membro')
+  const [staged, setStaged] = useState([])   // { email, papel, nome }
   const [addingMember, setAddingMember] = useState(false)
 
   const leftNote = step === 1
@@ -213,7 +216,7 @@ function NovoProjetoModal({ onClose, onSuccess }) {
       setNovoProjeto(novo)
       setStep(2)
     } catch (err) {
-      setError(err.body?.message ?? 'Erro ao criar projeto.')
+      setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -397,10 +400,10 @@ function NovoProjetoModal({ onClose, onSuccess }) {
 const STATUS_OPTIONS = [
   { label: 'Planejamento', Icon: CalendarIcon },
   { label: 'Em andamento', Icon: RefreshIcon },
-  { label: 'Concluído',    Icon: CheckCircleIcon },
+  { label: 'Concluído', Icon: CheckCircleIcon },
 ]
 
-function CardMenu({ projetoId, onClose, onStatusChange, onSair }) {
+function CardMenu({ projetoId, onClose, onStatusChange, onArquivar, podeAlterarStatus }) {
   const navigate = useNavigate()
   const [showStatus, setShowStatus] = useState(false)
   const ref = useRef(null)
@@ -409,8 +412,15 @@ function CardMenu({ projetoId, onClose, onStatusChange, onSair }) {
     function handleClick(e) {
       if (ref.current && !ref.current.contains(e.target)) onClose()
     }
+    function handleKey(e) {
+      if (e.key === 'Escape') onClose()
+    }
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('mousedown', handleClick)
+      document.removeEventListener('keydown', handleKey)
+    }
   }, [onClose])
 
   function copyLink() {
@@ -421,56 +431,59 @@ function CardMenu({ projetoId, onClose, onStatusChange, onSair }) {
   return (
     <div className={styles.contextMenu} ref={ref} onClick={e => e.stopPropagation()}>
       <button className={styles.contextItem} onClick={() => { navigate(`/project/${projetoId}`); onClose() }}>
-        <FolderOpenIcon /> Abrir projeto
+        <ExternalLinkIcon /> Abrir projeto
       </button>
-      <div
-        className={`${styles.contextItem} ${styles.contextItemSub} ${showStatus ? styles.contextItemSubOpen : ''}`}
-        onClick={e => { e.stopPropagation(); setShowStatus(v => !v) }}
-      >
-        <span className={styles.contextItemLeft}><RefreshIcon /> Alterar status</span>
-        <span className={`${styles.contextChevron} ${showStatus ? styles.contextChevronOpen : ''}`}>
-          <ChevronRightSmIcon />
-        </span>
-        {showStatus && (
-          <div className={styles.contextSubmenu}>
-            {STATUS_OPTIONS.map(({ label, Icon }) => (
-              <button
-                key={label}
-                className={styles.contextItem}
-                onClick={e => { e.stopPropagation(); onStatusChange(projetoId, label); onClose() }}
-              >
-                <Icon /> {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {podeAlterarStatus && (
+        <div
+          className={`${styles.contextItem} ${styles.contextItemSub} ${showStatus ? styles.contextItemSubOpen : ''}`}
+          onClick={e => { e.stopPropagation(); setShowStatus(v => !v) }}
+        >
+          <span className={styles.contextItemLeft}><RefreshIcon /> Alterar status</span>
+          <span className={`${styles.contextChevron} ${showStatus ? styles.contextChevronOpen : ''}`}>
+            <ChevronRightSmIcon />
+          </span>
+          {showStatus && (
+            <div className={styles.contextSubmenu}>
+              {STATUS_OPTIONS.map(({ label, Icon }) => (
+                <button
+                  key={label}
+                  className={styles.contextItem}
+                  onClick={e => { e.stopPropagation(); onStatusChange(projetoId, label); onClose() }}
+                >
+                  <Icon /> {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={styles.contextDivider} />
+
+      <button className={styles.contextItem} onClick={() => { onArquivar(projetoId); onClose() }}>
+        <ArchiveIcon /> Arquivar projeto
+      </button>
 
       <div className={styles.contextDivider} />
 
       <button className={styles.contextItem} onClick={copyLink}>
-        <LinkIcon /> Copiar link
+        <CopyIcon /> Copiar link
       </button>
       <button className={styles.contextItem} onClick={() => { navigate(`/project/${projetoId}/settings`); onClose() }}>
         <SettingsIcon /> Ir para configurações
-      </button>
-
-      <div className={styles.contextDivider} />
-
-      <button className={`${styles.contextItem} ${styles.contextItemDanger}`} onClick={() => { onSair(projetoId); onClose() }}>
-        <ExitIcon /> Sair do projeto
       </button>
     </div>
   )
 }
 
 /* ── Project List Row ── */
-function ProjectListRow({ projeto, onStatusChange, onSair }) {
+function ProjectListRow({ projeto, onStatusChange, onArquivar }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const { bg } = getTheme(projeto.id)
   const ini = (projeto.nome || 'P').slice(0, 2).toUpperCase()
   const status = projeto._status || 'EM ANDAMENTO'
+  const podeAlterarStatus = souGerenteDoProjeto(projeto)
 
   return (
     <div className={`${styles.listRow} ${menuOpen ? styles.listRowMenuActive : ''}`} onClick={() => navigate(`/project/${projeto.id}`)}>
@@ -485,7 +498,7 @@ function ProjectListRow({ projeto, onStatusChange, onSair }) {
       </div>
       <div className={styles.listRowMeta}>
         <span className={`${styles.listStatusBadge} ${status === 'PLANEJAMENTO' ? styles.listStatusPlanning : status === 'CONCLUÍDO' ? styles.listStatusDone : styles.listStatusActive}`}>
-          {projeto._arquivado ? 'Arquivado' : status === 'EM ANDAMENTO' ? 'Em andamento' : status === 'PLANEJAMENTO' ? 'Planejamento' : 'Concluído'}
+          {status === 'EM ANDAMENTO' ? 'Em andamento' : status === 'PLANEJAMENTO' ? 'Planejamento' : 'Concluído'}
         </span>
         <span className={styles.listBadge}>{projeto.tipoEstimativa}</span>
       </div>
@@ -495,6 +508,8 @@ function ProjectListRow({ projeto, onStatusChange, onSair }) {
           style={{ background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}
           onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
           aria-label="Mais opções"
+          aria-haspopup="true"
+          aria-expanded={menuOpen}
         >
           <MoreIcon />
         </button>
@@ -504,7 +519,8 @@ function ProjectListRow({ projeto, onStatusChange, onSair }) {
             projetoNome={projeto.nome}
             onClose={() => setMenuOpen(false)}
             onStatusChange={onStatusChange}
-            onSair={onSair}
+            onArquivar={onArquivar}
+            podeAlterarStatus={podeAlterarStatus}
           />
         )}
       </div>
@@ -514,18 +530,19 @@ function ProjectListRow({ projeto, onStatusChange, onSair }) {
 }
 
 /* ── Project Card ── */
-function ProjectCard({ projeto, onStatusChange, onSair }) {
+function ProjectCard({ projeto, onStatusChange, onArquivar }) {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const { bg, Icon } = getTheme(projeto.id)
   const initials = (projeto.nome || 'P').slice(0, 2).toUpperCase()
   const status = projeto._status || 'EM ANDAMENTO'
+  const podeAlterarStatus = souGerenteDoProjeto(projeto)
 
   return (
     <div className={`${styles.card} ${menuOpen ? styles.cardMenuActive : ''}`} onClick={() => navigate(`/project/${projeto.id}`)}>
       <div className={styles.cardHeader} style={{ background: bg }}>
         <span className={`${styles.statusBadge} ${status === 'PLANEJAMENTO' ? styles.statusPlanning : status === 'CONCLUÍDO' ? styles.statusDone : ''}`}>
-          {projeto._arquivado ? 'ARQUIVADO' : status}
+          {status}
         </span>
         <span className={styles.cardIcon}><Icon /></span>
       </div>
@@ -534,6 +551,8 @@ function ProjectCard({ projeto, onStatusChange, onSair }) {
           className={styles.cardMenuBtn}
           onClick={e => { e.stopPropagation(); setMenuOpen(v => !v) }}
           aria-label="Mais opções"
+          aria-haspopup="true"
+          aria-expanded={menuOpen}
         >
           <MoreIcon />
         </button>
@@ -543,7 +562,8 @@ function ProjectCard({ projeto, onStatusChange, onSair }) {
             projetoNome={projeto.nome}
             onClose={() => setMenuOpen(false)}
             onStatusChange={onStatusChange}
-            onSair={onSair}
+            onArquivar={onArquivar}
+            podeAlterarStatus={podeAlterarStatus}
           />
         )}
       </div>
@@ -608,19 +628,13 @@ export default function ProjectsPage() {
   const [page, setPage] = useState(1)
   const [showModal, setShowModal] = useState(false)
   const [view, setView] = useState('grid')
-  const [leaving, setLeaving] = useState(null) // { id, nome } do projeto que o usuário quer deixar
 
   const fetchProjetos = useCallback(async () => {
     setLoading(true); setError('')
     try {
       const data = await projetoService.listar()
       const saved = loadSavedStatuses()
-      const arquivados = lerArquivados()
-      setProjetos(data.map(p => ({
-        ...p,
-        ...(saved[String(p.id)] ? { _status: saved[String(p.id)] } : {}),
-        ...(arquivados[String(p.id)] ? { _arquivado: true } : {}),
-      })))
+      setProjetos(data.map(p => saved[String(p.id)] ? { ...p, _status: saved[String(p.id)] } : p))
     }
     catch { setError('Erro ao carregar projetos.') }
     finally { setLoading(false) }
@@ -631,12 +645,10 @@ export default function ProjectsPage() {
 
   const filtered = projetos.filter(p => {
     const matchQuery = p.nome.toLowerCase().includes(query.toLowerCase())
-    const matchFilter = filter === 'Arquivados' ? Boolean(p._arquivado)
-      : p._arquivado ? false
-      : filter === 'Todos'
-      || (filter === 'Em Andamento'  && (p._status || 'EM ANDAMENTO') === 'EM ANDAMENTO')
-      || (filter === 'Planejamento'  && p._status === 'PLANEJAMENTO')
-      || (filter === 'Concluídos'    && p._status === 'CONCLUÍDO')
+    const matchFilter = filter === 'Todos'
+      || (filter === 'Em Andamento' && (p._status || 'EM ANDAMENTO') === 'EM ANDAMENTO')
+      || (filter === 'Planejamento' && p._status === 'PLANEJAMENTO')
+      || (filter === 'Concluídos' && p._status === 'CONCLUÍDO')
     return matchQuery && matchFilter
   })
 
@@ -651,20 +663,13 @@ export default function ProjectsPage() {
     setShowModal(false)
   }
 
-  // US012 — abre o modal; a regra de gerente único é tratada dentro dele.
-  function handleSair(id) {
-    const projeto = projetos.find(p => p.id === id)
-    setLeaving({ id, nome: projeto?.nome ?? 'este projeto' })
-  }
-
-  // Backend já removeu o vínculo: o projeto some da lista na hora.
-  function handleLeft() {
-    setProjetos(prev => prev.filter(p => p.id !== leaving.id))
-    removeSavedStatus(leaving.id)
-    setLeaving(null)
+  function handleArquivar() {
+    // por enquanto nao tem chamada de api para arquivar
   }
 
   function handleStatusChange(id, label) {
+    const projeto = projetos.find(p => p.id === id)
+    if (!souGerenteDoProjeto(projeto)) return
     const map = { 'Em andamento': 'EM ANDAMENTO', 'Planejamento': 'PLANEJAMENTO', 'Concluído': 'CONCLUÍDO' }
     const newStatus = map[label]
     setProjetos(prev => prev.map(p => p.id === id ? { ...p, _status: newStatus } : p))
@@ -725,13 +730,13 @@ export default function ProjectsPage() {
       ) : view === 'grid' ? (
         <div className={styles.grid}>
           {paginated.map(p => (
-            <ProjectCard key={p.id} projeto={p} onStatusChange={handleStatusChange} onSair={handleSair} />
+            <ProjectCard key={p.id} projeto={p} onStatusChange={handleStatusChange} onArquivar={handleArquivar} />
           ))}
         </div>
       ) : (
         <div className={styles.listView}>
           {paginated.map(p => (
-            <ProjectListRow key={p.id} projeto={p} onStatusChange={handleStatusChange} onSair={handleSair} />
+            <ProjectListRow key={p.id} projeto={p} onStatusChange={handleStatusChange} onArquivar={handleArquivar} />
           ))}
         </div>
       )}
@@ -740,15 +745,6 @@ export default function ProjectsPage() {
 
       {showModal && (
         <NovoProjetoModal onClose={() => setShowModal(false)} onSuccess={handleNewProject} />
-      )}
-
-      {leaving && (
-        <LeaveProjectModal
-          projectId={leaving.id}
-          projectName={leaving.nome}
-          onClose={() => setLeaving(null)}
-          onLeft={handleLeft}
-        />
       )}
     </div>
   )

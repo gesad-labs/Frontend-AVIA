@@ -4,6 +4,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import { projetoService } from '../../services/projetoService'
 import { useNotificacoesCtx } from '../../contexts/NotificacoesContext'
 import { getErrorMessage } from '../../utils/errors'
+import { SPRINT, verificarEncerramento } from '../../utils/sprints'
 import styles from './BoardPage.module.css'
 
 const COLUMNS = [
@@ -443,7 +444,7 @@ function EditCardModal({ tarefa, projectId, membros, onClose, onSaved }) {
       })
       onSaved()
     } catch (err) {
-      setError(getErrorMessage(err, 'Erro ao salvar.'))
+      setError(getErrorMessage(err))
       setSaving(false)
     }
   }
@@ -557,8 +558,8 @@ function AddCardModal({ sprint, projectId, defaultStatus, membros, onClose, onSa
         tipo:          tipo || null,
       })
       onSaved()
-    } catch {
-      setError('Erro ao criar card.')
+    } catch (err) {
+      setError(getErrorMessage(err))
       setSaving(false)
     }
   }
@@ -727,7 +728,7 @@ function TaskCard({ tarefa, projectId, notifs = [], onDetail, onEdit, onDelete, 
     >
       {/* Top row: ID + notifications + menu */}
       <div className={styles.cardTopRow}>
-        <span className={styles.cardId}>APS-{tarefa.id}</span>
+        <span className={styles.cardId}>#{tarefa.numeroTarefa}</span>
         <div className={styles.cardTopRowActions}>
           <CardNotifBell notifs={notifs} />
           <CardMenu tarefa={tarefa} onDetail={onDetail} onEdit={onEdit} onDelete={onDelete} canEdit={canEdit} canDelete={canDelete} />
@@ -967,8 +968,8 @@ export default function BoardPage() {
       setSprint(active)
       const t = await projetoService.listarTarefas(projectId, active.id)
       setTarefas(Array.isArray(t) ? t : [])
-    } catch {
-      setError('Erro ao carregar o board.')
+    } catch (err) {
+      setError(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -985,23 +986,31 @@ export default function BoardPage() {
       await projetoService.atualizarStatus(projectId, tarefaId, { status: novoStatus })
       await fetchAll()
     } catch (err) {
-      setAviso(getErrorMessage(err, 'Não foi possível mover o card.'))
+      setAviso(getErrorMessage(err))
     }
   }
 
+  /* US019: só encerra com ZERO cards pendentes. O back não valida, então relê o servidor antes. */
   async function handleEncerrarSprint() {
     if (!sprint) return
-    const incompletos = tarefas.filter(t => t.status !== 'CONCLUIDA').length
-    const msg = incompletos > 0
-      ? `Encerrar "${sprint.nome}"?\n\n${incompletos} card${incompletos > 1 ? 's' : ''} não concluído${incompletos > 1 ? 's' : ''} ${incompletos > 1 ? 'serão movidos' : 'será movido'} de volta ao backlog.\n\nCards concluídos também voltam ao backlog marcados como concluídos.`
-      : `Encerrar "${sprint.nome}"?\n\nTodos os ${tarefas.length} cards estão concluídos e serão movidos para o backlog como concluídos.`
-    if (!window.confirm(msg)) return
+    setAviso('')
     setClosingSprint(true)
     try {
-      await projetoService.editarSprint(projectId, sprint.id, { status: 'CONCLUIDA' })
+      const v = await verificarEncerramento(projetoService, projectId, sprint)
+      if (!v.ok) {
+        setAviso(v.motivo)
+        setClosingSprint(false)
+        fetchAll()               // a tela pode estar desatualizada: recarrega para mostrar os pendentes reais
+        return
+      }
+      if (!window.confirm(`Encerrar "${sprint.nome}"?\n\nTodos os ${tarefas.length} cards estão concluídos.`)) {
+        setClosingSprint(false)
+        return
+      }
+      await projetoService.editarSprint(projectId, sprint.id, { status: SPRINT.CONCLUIDA })
       navigate(`/project/${projectId}/backlog`)
-    } catch {
-      alert('Sem permissão ou erro ao encerrar sprint.')
+    } catch (err) {
+      setAviso(getErrorMessage(err))
       setClosingSprint(false)
     }
   }
@@ -1012,7 +1021,7 @@ export default function BoardPage() {
       await projetoService.removerTarefa(projectId, tarefa.id)
       setTarefas(prev => prev.filter(t => t.id !== tarefa.id))
     } catch (err) {
-      alert(getErrorMessage(err, 'Erro ao excluir.'))
+      alert(getErrorMessage(err))
     }
   }
 
