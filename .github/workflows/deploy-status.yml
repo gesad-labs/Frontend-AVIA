@@ -25,11 +25,25 @@ env:
 
 jobs:
   deploy-status:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gesad]
     timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Garante o gh CLI no runner
+        run: |
+          if ! command -v gh >/dev/null 2>&1; then
+            GH_VERSION=2.83.0
+            GH_DIR="$RUNNER_TOOL_CACHE/gh/$GH_VERSION"
+            if [ ! -x "$GH_DIR/bin/gh" ]; then
+              GH_TMP=$(mktemp -d)
+              curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$GH_TMP" --strip-components=1
+              mkdir -p "$(dirname "$GH_DIR")"
+              mv -T "$GH_TMP" "$GH_DIR" 2>/dev/null || rm -rf "$GH_TMP"
+            fi
+            echo "$GH_DIR/bin" >> "$GITHUB_PATH"
+          fi
+
       - name: Define o ambiente
         run: |
           if [ "$GITHUB_REF_NAME" = "main" ]; then
