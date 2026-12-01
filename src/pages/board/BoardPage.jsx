@@ -271,21 +271,21 @@ function CardImpedimentoTag() {
 }
 
 /* Card com predecessor ainda não concluído (campo `bloqueada` vem do back). */
-function CardBloqueioTag({ bloqueadaPorId }) {
+function CardBloqueioTag({ numero }) {
   return (
     <span
       className={styles.cardBloqueioTag}
-      title={`Só pode ir para "Fazendo" depois que APS-${bloqueadaPorId} for concluído`}
+      title={`Só pode ir para "Fazendo" depois que o card #${numero} for concluído`}
     >
-      <IconBlock /> Bloqueado por APS-{bloqueadaPorId}
+      <IconBlock /> Bloqueado por #{numero}
     </span>
   )
 }
 
-function CardSubcardTag({ paiId }) {
+function CardSubcardTag({ numero }) {
   return (
-    <span className={styles.cardSubcardTag} title={`Este card é um subcard de APS-${paiId}`}>
-      Subcard de APS-{paiId}
+    <span className={styles.cardSubcardTag} title={`Este card é um subcard do card #${numero}`}>
+      Subcard de #{numero}
     </span>
   )
 }
@@ -741,8 +741,8 @@ function TaskCard({ tarefa, projectId, notifs = [], onDetail, onEdit, onDelete, 
         <CardTypeTag tipo={tarefa.tipo} />
         <CardPrioridadeTag prioridade={tarefa.prioridade} />
         {tarefa.impedimento && <CardImpedimentoTag />}
-        {tarefa.bloqueada && tarefa.bloqueadaPorId != null && <CardBloqueioTag bloqueadaPorId={tarefa.bloqueadaPorId} />}
-        {tarefa.tarefaParenteId != null && <CardSubcardTag paiId={tarefa.tarefaParenteId} />}
+        {tarefa.bloqueada && tarefa.numeroBloqueadaPor != null && <CardBloqueioTag numero={tarefa.numeroBloqueadaPor} />}
+        {tarefa.numeroTarefaParente != null && <CardSubcardTag numero={tarefa.numeroTarefaParente} />}
       </div>
 
       {/* Impedimento toggle */}
