@@ -263,7 +263,7 @@ export default function HistoryPage() {
                                                             <Link to={`/project/${projectId}/task/${t.id}`} className={styles.cardLink}>
                                                                 <span className={styles.cardId}>#{t.numeroTarefa}</span> {t.titulo}
                                                             </Link>
-                                                            {t.tarefaParenteId != null && <span className={styles.subTag}>subcard de #{t.tarefaParenteId}</span>}
+                                                            {t.numeroTarefaParente != null && <span className={styles.subTag}>subcard de #{t.numeroTarefaParente}</span>}
                                                         </td>
                                                         <td>{sprint ? sprint.nome : <span className={styles.muted}>Backlog</span>}</td>
                                                         <td>

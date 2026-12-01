@@ -321,7 +321,7 @@ function VincularModal({ projectId, currentTaskId, parentId, onClose, onLink }) 
 
   const filtered = tasks.filter(t =>
     t.titulo?.toLowerCase().includes(search.toLowerCase()) ||
-    String(t.id).includes(search)
+    String(t.numeroTarefa).includes(search)
   )
 
   async function handleSelect(taskId) {
@@ -372,7 +372,7 @@ function VincularModal({ projectId, currentTaskId, parentId, onClose, onLink }) 
                 return (
                   <button key={t.id} type="button" className={`${styles.taskOpt} ${isLinked ? styles.taskOptActive : ''}`}
                     onClick={() => handleSelect(t.id)} disabled={busy}>
-                    <span className={styles.taskOptId}>#{t.id}</span>
+                    <span className={styles.taskOptId}>#{t.numeroTarefa}</span>
                     <span className={styles.taskOptTitle}>{t.titulo}</span>
                     <span className={styles.taskOptStatus} style={{ background: sc.bg, color: sc.color }}>
                       {STATUS_OPTIONS.find(s => s.value === t.status)?.label ?? t.status}
@@ -724,7 +724,7 @@ export default function TaskDetailPage() {
         <div className={styles.breadcrumb}>
           <Link to={`/project/${projectId}/backlog`} className={styles.breadLink}>PROJETOS</Link>
           <span className={styles.breadSep}>›</span>
-          <span className={styles.breadCurrent}>APS-{taskId}</span>
+          <span className={styles.breadCurrent}>Card #{tarefa.numeroTarefa}</span>
         </div>
 
         {/* Title */}
@@ -1066,7 +1066,7 @@ export default function TaskDetailPage() {
           <div className={styles.dateRow}>
             <div>
               <p className={styles.sideLabel}>CRIADO</p>
-              <p className={styles.dateVal}>{tarefa.id ? `#${taskId}` : '—'}</p>
+              <p className={styles.dateVal}>{tarefa.numeroTarefa != null ? `#${tarefa.numeroTarefa}` : '—'}</p>
             </div>
           </div>
         </div>
@@ -1081,7 +1081,7 @@ export default function TaskDetailPage() {
           </div>
           {parentTask ? (
             <div className={styles.linkedTask}>
-              <span className={styles.linkedTaskId}>#{parentTask.id}</span>
+              <span className={styles.linkedTaskId}>#{parentTask.numeroTarefa}</span>
               <span className={styles.linkedTaskTitle}>{parentTask.titulo}</span>
               <span className={styles.linkedTaskStatus}
                 style={{
@@ -1113,7 +1113,7 @@ export default function TaskDetailPage() {
                 return (
                   <button key={s.id} type="button" className={styles.subItem}
                     onClick={() => navigate(`/project/${projectId}/task/${s.id}`)}>
-                    <span className={styles.linkedTaskId}>#{s.id}</span>
+                    <span className={styles.linkedTaskId}>#{s.numeroTarefa}</span>
                     <span className={styles.linkedTaskTitle}>{s.titulo}</span>
                     <span className={styles.linkedTaskStatus} style={{ background: sc.bg, color: sc.color }}>
                       {STATUS_OPTIONS.find(o => o.value === s.status)?.label ?? s.status}
@@ -1149,7 +1149,7 @@ export default function TaskDetailPage() {
           <p className={styles.sideLabel}>BLOQUEADO POR</p>
           {tarefa.bloqueadaPorId != null && (
             <div className={styles.linkedTask}>
-              <span className={styles.linkedTaskId}>#{tarefa.bloqueadaPorId}</span>
+              <span className={styles.linkedTaskId}>#{tarefa.numeroBloqueadaPor ?? '?'}</span>
               <span className={styles.linkedTaskTitle}>{predecessora?.titulo ?? 'Card não encontrado'}</span>
               {predecessora && (
                 <span className={styles.linkedTaskStatus}
@@ -1181,7 +1181,7 @@ export default function TaskDetailPage() {
           >
             <option value="">{tarefa.bloqueadaPorId == null ? 'Definir bloqueado por…' : 'Trocar predecessor…'}</option>
             {candidatasBloqueio.map(x => (
-              <option key={x.id} value={x.id}>#{x.id} · {x.titulo}</option>
+              <option key={x.id} value={x.id}>#{x.numeroTarefa} · {x.titulo}</option>
             ))}
           </select>
         </div>
