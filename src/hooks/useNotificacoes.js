@@ -1,53 +1,96 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Client } from '@stomp/stompjs'
-import { api, getToken } from '../services/api'
+import { api } from '../services/api'
+import { createStompClient } from '../services/stompClient'
+import { getErrorMessage } from '../utils/errors'
 
+/* Notificações do usuário logado em UM projeto (US032).
+   - Carrega o histórico via REST e escuta novas em tempo real (STOMP).
+   - `recebida` guarda a última notificação que chegou pelo WebSocket,
+     para o pop-up (toast) mostrar. */
 export function useNotificacoes(projetoId) {
-  const [notificacoes, setNotificacoes] = useState([])
+  // O estado guarda de qual projeto é a lista: trocar de projeto não mostra a lista antiga.
+  const [dados, setDados]       = useState({ projetoId: null, lista: [], erro: '' })
+  const [recarga, setRecarga]   = useState(0)
+  const [recebida, setRecebida] = useState(null)
 
-  // Initial REST fetch
+  // Busca inicial (e recargas manuais)
   useEffect(() => {
     if (!projetoId) return
+    let cancelado = false
     api.get(`/projetos/${projetoId}/notificacoes`)
-      .then(data => setNotificacoes(Array.isArray(data) ? data : []))
-      .catch(err => console.error('[useNotificacoes] REST fetch falhou:', err))
-  }, [projetoId])
+      .then(data => {
+        if (!cancelado) setDados({ projetoId, lista: Array.isArray(data) ? data : [], erro: '' })
+      })
+      .catch(err => {
+        if (!cancelado) setDados({ projetoId, lista: [], erro: getErrorMessage(err) })
+      })
+    return () => { cancelado = true }
+  }, [projetoId, recarga])
 
-  // WebSocket real-time
+  // Tempo real
   useEffect(() => {
     if (!projetoId) return
-    const client = new Client({
-      brokerURL: 'ws://localhost:8080/ws',
-      connectHeaders: { Authorization: `Bearer ${getToken()}` },
-      reconnectDelay: 5000,
+    const client = createStompClient({
       onConnect: () => {
-        client.subscribe(
-          `/user/queue/projetos/${projetoId}/notificacoes`,
-          msg => {
-            try {
-              const notif = JSON.parse(msg.body)
-              setNotificacoes(prev => [notif, ...prev])
-            } catch { /* mensagem malformada: ignora */ }
-          }
-        )
+        client.subscribe(`/user/queue/projetos/${projetoId}/notificacoes`, msg => {
+          let notif
+          try { notif = JSON.parse(msg.body) } catch { return }   // mensagem malformada: ignora
+          if (!notif || notif.id == null) return
+          setDados(prev => prev.projetoId !== projetoId ? prev : {
+            ...prev,
+            lista: [notif, ...prev.lista.filter(n => n.id !== notif.id)],
+          })
+          setRecebida(notif)
+        })
       },
     })
     client.activate()
     return () => { client.deactivate() }
   }, [projetoId])
 
-  const marcarLida = useCallback(async (notifId) => {
+  const marcarLocalmenteComoLidas = useCallback(ids => {
+    const alvo = new Set(ids)
+    setDados(prev => ({
+      ...prev,
+      lista: prev.lista.map(n => (alvo.has(n.id) ? { ...n, lida: true } : n)),
+    }))
+  }, [])
+
+  const marcarLida = useCallback(async notifId => {
     try {
       await api.patch(`/projetos/${projetoId}/notificacoes/${notifId}/lida`)
-      setNotificacoes(prev =>
-        prev.map(n => n.id === notifId ? { ...n, lida: true } : n)
-      )
+      marcarLocalmenteComoLidas([notifId])
     } catch { /* falha ao marcar como lida: mantém o estado atual */ }
-  }, [projetoId])
+  }, [projetoId, marcarLocalmenteComoLidas])
+
+  // O back não tem "marcar todas": marca uma a uma e só atualiza as que deram certo.
+  const marcarTodasLidas = useCallback(async () => {
+    const pendentes = dados.projetoId === projetoId ? dados.lista.filter(n => !n.lida) : []
+    const resultados = await Promise.allSettled(
+      pendentes.map(n => api.patch(`/projetos/${projetoId}/notificacoes/${n.id}/lida`))
+    )
+    const ok = pendentes.filter((_, i) => resultados[i].status === 'fulfilled').map(n => n.id)
+    if (ok.length) marcarLocalmenteComoLidas(ok)
+    return ok.length === pendentes.length
+  }, [dados, projetoId, marcarLocalmenteComoLidas])
+
+  const recarregar    = useCallback(() => setRecarga(r => r + 1), [])
+  const fecharRecebida = useCallback(() => setRecebida(null), [])
 
   // Sem projeto selecionado não há notificações (derivado, sem setState no efeito).
-  const lista = projetoId ? notificacoes : []
+  const doProjeto   = Boolean(projetoId) && dados.projetoId === projetoId
+  const lista       = doProjeto ? dados.lista : []
   const unreadCount = lista.filter(n => !n.lida).length
 
-  return { notificacoes: lista, unreadCount, marcarLida }
+  return {
+    notificacoes: lista,
+    unreadCount,
+    carregando: Boolean(projetoId) && !doProjeto,
+    erro: doProjeto ? dados.erro : '',
+    marcarLida,
+    marcarTodasLidas,
+    recarregar,
+    recebida: recebida && doProjeto ? recebida : null,
+    fecharRecebida,
+  }
 }
