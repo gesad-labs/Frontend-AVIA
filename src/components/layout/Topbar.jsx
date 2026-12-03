@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotificacoesCtx } from '../../contexts/NotificacoesContext';
+import { ordenar } from '../../utils/notificacoes';
 import styles from './Topbar.module.css';
 
 /* ── Icons ── */
@@ -81,9 +82,29 @@ export default function Topbar() {
   const isInsideProject = location.pathname.startsWith('/project/');
   const isOverviewActive = location.pathname === '/projects' || isInsideProject;
 
-  const { notificacoes, unreadCount, marcarLida } = useNotificacoesCtx();
+  const { notificacoes, unreadCount, abrirDetalhe } = useNotificacoesCtx();
 
   const handleLogout = () => { logout(); navigate('/login'); };
+
+  // O sino mostra só as 6 mais recentes, separadas em Novas e Anteriores; o resto fica na página.
+  const recentes   = ordenar(notificacoes).slice(0, 6);
+  const novas      = recentes.filter(n => !n.lida);
+  const anteriores = recentes.filter(n => n.lida);
+
+  const renderItem = n => (
+    <button
+      key={n.id}
+      className={`${styles.notifItem} ${!n.lida ? styles.notifItemUnread : ''}`}
+      onClick={() => { setNotifOpen(false); abrirDetalhe(n); }}
+    >
+      <NotifIcon tipo={n.tipo} />
+      <div className={styles.notifBody}>
+        <p className={styles.notifMsg}>{n.mensagem}</p>
+        <span className={styles.notifTime}>{fmtRelative(n.criadoEm)}</span>
+      </div>
+      {!n.lida && <span className={styles.notifDot} />}
+    </button>
+  );
 
   useEffect(() => {
     if (!dropdownOpen) return;
@@ -148,29 +169,23 @@ export default function Topbar() {
                   )}
                 </div>
                 <div className={styles.notifList}>
-                  {notificacoes.length === 0 ? (
+                  {recentes.length === 0 ? (
                     <p className={styles.notifEmpty}>Nenhuma notificação.</p>
                   ) : (
-                    notificacoes.map(n => (
-                      <button
-                        key={n.id}
-                        className={`${styles.notifItem} ${!n.lida ? styles.notifItemUnread : ''}`}
-                        onClick={() => {
-                          if (!n.lida) marcarLida(n.id)
-                          if (n.tarefaId) navigate(`/project/${projectId}/task/${n.tarefaId}`)
-                          setNotifOpen(false)
-                        }}
-                      >
-                        <NotifIcon tipo={n.tipo} />
-                        <div className={styles.notifBody}>
-                          <p className={styles.notifMsg}>{n.mensagem}</p>
-                          <span className={styles.notifTime}>{fmtRelative(n.criadoEm)}</span>
-                        </div>
-                        {!n.lida && <span className={styles.notifDot} />}
-                      </button>
-                    ))
+                    <>
+                      {novas.length > 0 && <p className={styles.notifSection}>Novas</p>}
+                      {novas.map(renderItem)}
+                      {anteriores.length > 0 && <p className={styles.notifSection}>Anteriores</p>}
+                      {anteriores.map(renderItem)}
+                    </>
                   )}
                 </div>
+                <button
+                  className={styles.notifFooter}
+                  onClick={() => { setNotifOpen(false); navigate(`/project/${projectId}/notificacoes`); }}
+                >
+                  Ver todas as notificações
+                </button>
               </div>
             )}
           </div>
