@@ -1,0 +1,16 @@
+.icone {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-family);
+  font-size: 12px;
+  font-weight: 700;
+}
+.mencao  { background: #ede9fe; color: #7c3aed; }
+.projeto { background: #d1fae5; color: #065f46; }
+.tarefa  { background: #dbeafe; color: #1d4ed8; }
+.alerta  { background: #fee2e2; color: #b91c1c; }

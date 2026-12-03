@@ -330,3 +330,29 @@
   background: #6366f1;
   margin-top: 6px;
 }
+
+.notifSection {
+  margin: 0;
+  padding: 8px 16px 4px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.notifFooter {
+  width: 100%;
+  padding: 10px 16px;
+  background: #f8fafc;
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  font-family: 'Manrope', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1d4ed8;
+  cursor: pointer;
+}
+
+.notifFooter:hover { background: #eef2ff; }
