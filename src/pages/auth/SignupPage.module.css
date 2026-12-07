@@ -204,6 +204,31 @@
   color: #02214E;
 }
 
+/* Campo inválido (TK002): borda e fundo vermelhos + mensagem logo abaixo */
+.fieldInvalid input,
+.fieldInvalid input:focus {
+  border-color: #ef4444;
+  background: #fef2f2;
+}
+
+.fieldInvalid input:focus {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.15);
+}
+
+.fieldError p {
+  margin: 0;
+  font-family: 'Manrope', sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  color: #dc2626;
+}
+
+.reqFail,
+.reqFail .reqDot {
+  color: #dc2626;
+  border-color: #dc2626;
+}
+
 /* Error */
 .error {
   font-size: 13px;

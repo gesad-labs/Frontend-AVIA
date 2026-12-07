@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
-import { SENHA_TAMANHO_MAXIMO, temEspecialAceito } from '../../utils/senha'
+import { SENHA_TAMANHO_MAXIMO } from '../../utils/senha'
+import { REQUISITOS_SENHA, validarCadastro } from '../../utils/cadastro'
+import Toast from '../../components/ui/Toast'
 import styles from './SignupPage.module.css'
-
 import { MENSAGEM_GENERICA } from '../../utils/errors'
+
 const EyeOpen = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -27,31 +29,82 @@ export default function SignupPage() {
   const [form, setForm] = useState({ name: '', email: '', password: '' })
   const [showPass, setShowPass] = useState(false)
   const [error, setError] = useState('')
+  const [toast, setToast] = useState('')
+  const fecharToast = useCallback(() => setToast(''), [])
 
-  function handleChange(e) {
-    setForm({ ...form, [e.target.name]: e.target.value })
+  // Depois da 1ª tentativa de envio os campos passam a ser conferidos a cada digitação.
+  const [tentou, setTentou] = useState(false)
+  // Erros que o back devolveu por campo (ex.: e-mail já cadastrado). Somem quando o campo é editado.
+  const [doServidor, setDoServidor] = useState({})
+
+  const locais = tentou ? validarCadastro(form) : {}
+  const erros = {
+    name:     locais.name     ?? doServidor.name,
+    email:    locais.email    ?? doServidor.email,
+    password: locais.password ?? doServidor.password,
   }
 
-  const requirements = [
-    { label: 'Mínimo de 8 caracteres',        met: form.password.length >= 8 },
-    { label: 'Mínimo de uma letra maiúscula',  met: /[A-Z]/.test(form.password) },
-    { label: 'Mínimo de número',               met: /\d/.test(form.password) },
-    { label: 'Mínimo de um caractere especial (ex.: ! @ # $ %)', met: temEspecialAceito(form.password) },
-  ]
+  function handleChange(e) {
+    const { name, value } = e.target
+    setForm({ ...form, [name]: value })
+    if (doServidor[name]) setDoServidor(prev => { const resto = { ...prev }; delete resto[name]; return resto })
+  }
+
+  const requirements = REQUISITOS_SENHA.map(r => ({
+    label: r.rotulo,
+    met: r.atende(form.password),
+    // vira vermelho depois da tentativa de envio, se a senha não é vazia e o requisito falta
+    failed: tentou && form.password.trim() !== '' && !r.atende(form.password),
+  }))
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
-    const result = await registerUser(form.name, form.email, form.password)
+    setToast('')
+    setTentou(true)
+
+    const invalidos = validarCadastro(form)
+    const primeiro = ['name', 'email', 'password'].find(c => invalidos[c])
+    if (primeiro) {
+      document.getElementById(primeiro)?.focus()
+      return
+    }
+
+    const result = await registerUser(form.name.trim(), form.email.trim(), form.password)
     if (result.success) {
       navigate('/login')
-    } else {
-      setError(result.errors?.detail || MENSAGEM_GENERICA)
+      return
+    }
+
+    const erro = result.erro
+    if (erro?.campos) setDoServidor(erro.campos)
+    if (erro?.tipo === 'duplicado') setToast(erro.mensagem)
+    else if (erro?.tipo !== 'campos') setError(result.errors?.detail || MENSAGEM_GENERICA)
+  }
+
+  function campo(nome) {
+    const msgs = erros[nome]
+    return {
+      invalido: Boolean(msgs),
+      props: {
+        'aria-invalid': msgs ? 'true' : undefined,
+        'aria-describedby': msgs ? `${nome}-erro` : undefined,
+      },
+      mensagens: msgs ? (
+        <div id={`${nome}-erro`} className={styles.fieldError} role="alert">
+          {msgs.map(m => <p key={m}>{m}</p>)}
+        </div>
+      ) : null,
     }
   }
 
+  const fNome = campo('name')
+  const fEmail = campo('email')
+  const fSenha = campo('password')
+
   return (
     <div className={styles.page}>
+      {toast && <Toast message={toast} onClose={fecharToast} />}
       <div className={styles.aviaWatermark}>AVIA</div>
 
       <div className={styles.wrapper}>
@@ -62,7 +115,7 @@ export default function SignupPage() {
           </div>
 
           <form className={styles.form} onSubmit={handleSubmit} noValidate>
-            <div className={styles.field}>
+            <div className={`${styles.field} ${fNome.invalido ? styles.fieldInvalid : ''}`}>
               <label htmlFor="name">Nome Completo</label>
               <input
                 id="name"
@@ -74,10 +127,12 @@ export default function SignupPage() {
                 required
                 autoComplete="name"
                 autoFocus
+                {...fNome.props}
               />
+              {fNome.mensagens}
             </div>
 
-            <div className={styles.field}>
+            <div className={`${styles.field} ${fEmail.invalido ? styles.fieldInvalid : ''}`}>
               <label htmlFor="email">E-mail</label>
               <input
                 id="email"
@@ -88,10 +143,12 @@ export default function SignupPage() {
                 onChange={handleChange}
                 required
                 autoComplete="email"
+                {...fEmail.props}
               />
+              {fEmail.mensagens}
             </div>
 
-            <div className={styles.field}>
+            <div className={`${styles.field} ${fSenha.invalido ? styles.fieldInvalid : ''}`}>
               <label htmlFor="password">Senha</label>
               <div className={styles.passwordWrapper}>
                 <input
@@ -104,6 +161,7 @@ export default function SignupPage() {
                   onChange={handleChange}
                   required
                   autoComplete="new-password"
+                  {...fSenha.props}
                 />
                 <button
                   type="button"
@@ -115,11 +173,13 @@ export default function SignupPage() {
                 </button>
               </div>
 
+              {fSenha.mensagens}
+
               <div className={styles.requirements}>
                 <p className={styles.requirementsTitle}>REQUISITOS DE SEGURANÇA</p>
                 <div className={styles.requirementsGrid}>
                   {requirements.map((req) => (
-                    <div key={req.label} className={`${styles.req} ${req.met ? styles.reqMet : ''}`}>
+                    <div key={req.label} className={`${styles.req} ${req.met ? styles.reqMet : ''} ${req.failed ? styles.reqFail : ''}`}>
                       <span className={styles.reqDot} />
                       <span>{req.label}</span>
                     </div>
