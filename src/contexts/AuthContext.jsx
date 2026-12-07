@@ -1,10 +1,7 @@
 import { createContext, useState, useCallback } from 'react'
 import { api, setToken, clearToken, parseJwt } from '../services/api'
 import { getErrorMessage, mensagemSeguraDoBack } from '../utils/errors'
-
-// Ordem dos campos nos formulários: as mensagens de validação seguem esta ordem, não a do back.
-const ORDEM_LOGIN    = { ordemCampos: ['email', 'senha'] }
-const ORDEM_CADASTRO = { ordemCampos: ['nome', 'email', 'senha'] }
+import { MSG, interpretarErroCadastro } from '../utils/cadastro'
 
 export const AuthContext = createContext(null)
 
@@ -46,9 +43,12 @@ export function AuthProvider({ children }) {
       localStorage.setItem(USER_KEY, JSON.stringify(safeUser))
       return { success: true }
     } catch (err) {
+      // 5xx = falha de servidor/banco (MSG013): nunca mostra o texto do erro.
       // 401 no login = credencial inválida, mesmo que o back não mande texto utilizável.
-      const msg = mensagemSeguraDoBack(err, ORDEM_LOGIN)
-        ?? (err?.status === 401 ? 'E-mail ou senha inválidos.' : getErrorMessage(err, ORDEM_LOGIN))
+      const msg = err?.status >= 500
+        ? MSG.FALHA_LOGIN
+        : mensagemSeguraDoBack(err)
+          ?? (err?.status === 401 ? 'E-mail ou senha inválidos.' : getErrorMessage(err))
       return { success: false, errors: { detail: msg } }
     } finally {
       setAuthLoading(false)
@@ -63,7 +63,9 @@ export function AuthProvider({ children }) {
       await api.post('/auth/cadastro', { nome: name, email, senha: password })
       return { success: true }
     } catch (err) {
-      return { success: false, errors: { detail: getErrorMessage(err, ORDEM_CADASTRO) } }
+      // `erro` diz à tela o que fazer (campos em vermelho, toast...); `errors.detail` é o texto geral.
+      const erro = interpretarErroCadastro(err)
+      return { success: false, erro, errors: { detail: erro.mensagem ?? getErrorMessage(err) } }
     } finally {
       setAuthLoading(false)
     }
