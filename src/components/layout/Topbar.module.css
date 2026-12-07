@@ -175,6 +175,10 @@
   color: #ef4444;
 }
 
+.avatarDropdownItemNeutral:hover {
+  color: var(--color-primary);
+}
+
 /* ── Notification bell ── */
 .notifWrap {
   position: relative;

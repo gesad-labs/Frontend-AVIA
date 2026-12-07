@@ -1,0 +1,54 @@
+/* Toast 3 (protótipo) — sucesso */
+.toast {
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  width: 384px;
+  max-width: calc(100vw - 48px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 16px 16px 20px;
+  background: #032746;
+  border-left: 4px solid #acc9f0;
+  border-radius: 4px;
+  filter: drop-shadow(0 12px 16px rgba(3, 39, 70, 0.12));
+  z-index: var(--z-toast);
+  font-family: var(--font-family);
+}
+
+.icone {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.icone img { display: block; }
+
+.mensagem {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 14px;
+  letter-spacing: -0.35px;
+  color: var(--color-white);
+}
+
+.fechar {
+  flex-shrink: 0;
+  display: flex;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fechar img { display: block; }

@@ -31,6 +31,7 @@ import ViewPermissionsPage from '../pages/settings/ViewPermissionsPage';
 import MembersPage from '../pages/settings/MembersPage'
 import PlanningPokerPage from '../pages/planningPoker/PlanningPokerPage';
 import TaskDetailPage from '../pages/task/TaskDetailPage';
+import NotificationPreferencesPage from '../pages/preferences/NotificationPreferencesPage';
 
 // Guards
 import PrivateRoute from './PrivateRoute';
@@ -61,6 +62,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/dashboard',                   element: <Navigate to="/projects" replace /> },
       { path: '/projects',                    element: <ProjectsPage /> },
+      { path: '/settings/notifications',      element: <NotificationPreferencesPage /> },
       { path: '/project/:projectId',          element: <ProjectPage /> },
       { path: '/project/:projectId/board',    element: <BoardPage /> },
       { path: '/project/:projectId/backlog',  element: <BacklogPage /> },

@@ -234,6 +234,13 @@ export default function Topbar() {
               </div>
               <hr className={styles.avatarDropdownDivider} />
               <button
+                className={`${styles.avatarDropdownItem} ${styles.avatarDropdownItemNeutral}`}
+                onClick={() => { setDropdownOpen(false); navigate('/settings/notifications'); }}
+              >
+                <BellIcon />
+                Preferências de notificação
+              </button>
+              <button
                 className={styles.avatarDropdownItem}
                 onClick={() => { setDropdownOpen(false); handleLogout(); }}
               >
