@@ -65,6 +65,7 @@ const router = createBrowserRouter([
       { path: '/project/:projectId/board',    element: <BoardPage /> },
       { path: '/project/:projectId/backlog',  element: <BacklogPage /> },
       { path: '/project/:projectId/historico', element: <HistoryPage /> },
+      { path: '/notificacoes',                   element: <NotificacoesPage /> },
       { path: '/project/:projectId/notificacoes', element: <NotificacoesPage /> },
       { path: '/project/:projectId/settings',     element: <SettingsPage /> },
       { path: '/project/:projectId/permissions',       element: <PermissionsPage /> },

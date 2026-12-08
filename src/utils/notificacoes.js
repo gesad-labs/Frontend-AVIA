@@ -1,18 +1,15 @@
 /* ── Notificações (US032) ─────────────────────────────────────────────
-   Funções puras: filtro, ordenação, agrupamento por dia e insights.
+   Funções puras: ordenação, separação por período e agrupamento por dia.
    O formato de cada notificação vem de NotificacaoResponseDTO:
      { id, tipo, mensagem, nomeProjeto, lida, criadoEm }
-   Campos OPCIONAIS que o back ainda não envia (a tela já os usa quando existirem):
-     tarefaId            -> abre a tarefa ao clicar
-     autorNome | autor   -> quem gerou a notificação (pessoas relacionadas às menções)
+   Também vêm: projetoId, tarefaId, numeroTarefa, autorId, autorNome.
    ─────────────────────────────────────────────────────────────────── */
 
-export const POR_PAGINA    = 6   // exibição inicial e tamanho de cada "Carregar mais"
 export const DIAS_RECENTES = 7   // o que passa disso só aparece em "Carregar notificações antigas"
 
 export const TIPO_MENCAO = 'MENCIONADO_COMENTARIO'
-// Tipos de alerta/problema do sistema. O back ainda não tem nenhum: enquanto não existir, o card mostra 0.
-export const TIPOS_ALERTA = ['ALERTA_SISTEMA', 'PROBLEMA_SISTEMA']
+// Tipos de alerta/problema do sistema (mesmos nomes do enum TipoNotificacao do back).
+const TIPOS_ALERTA = ['ALERTA_SISTEMA', 'PROBLEMA_IDENTIFICADO']
 
 export const FILTROS = [
   { id: 'todas',     rotulo: 'Todas' },
@@ -38,18 +35,12 @@ export function rotuloTipo(n) {
 }
 
 export function nomeAutor(n) {
-  return n?.autorNome ?? n?.autor?.nome ?? null
+  return n?.autorNome ?? null
 }
 
 /* Mais nova primeiro; empate resolvido pelo id. */
 export function ordenar(lista) {
   return [...lista].sort((a, b) => timestamp(b) - timestamp(a) || (b.id ?? 0) - (a.id ?? 0))
-}
-
-export function filtrar(lista, filtro) {
-  if (filtro === 'nao-lidas') return lista.filter(n => !n.lida)
-  if (filtro === 'mencoes')   return lista.filter(ehMencao)
-  return lista
 }
 
 /* Separa em "recentes" (últimos DIAS_RECENTES dias) e "antigas". Mantém a ordem recebida. */
@@ -94,20 +85,4 @@ export function formatarHora(iso) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-}
-
-/* ── Insights ── */
-export function calcularInsights(ordenadas, agora = Date.now()) {
-  const mencoes = ordenadas.filter(ehMencao)
-  const limite = agora - DIAS_RECENTES * DIA_MS
-  const pessoas = [...new Set(mencoes.map(nomeAutor).filter(Boolean))]
-  return {
-    total:            ordenadas.length,
-    naoLidas:         ordenadas.filter(n => !n.lida).length,
-    mencoes:          mencoes.length,
-    mencoesRecentes:  mencoes.filter(n => timestamp(n) >= limite).length,
-    pessoas:          pessoas.slice(0, 3),
-    ultimasMencoes:   mencoes.slice(0, 3),
-    alertas:          ordenadas.filter(ehAlerta).length,
-  }
 }
