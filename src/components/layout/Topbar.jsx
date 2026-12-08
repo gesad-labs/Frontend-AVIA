@@ -1,8 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
-import { NavLink, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotificacoesCtx } from '../../contexts/NotificacoesContext';
-import { ordenar } from '../../utils/notificacoes';
 import styles from './Topbar.module.css';
 
 /* ── Icons ── */
@@ -72,37 +71,48 @@ export default function Topbar() {
   const { user, logout }    = useAuth();
   const navigate            = useNavigate();
   const location            = useLocation();
-  const { projectId }       = useParams();
 
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen,    setNotifOpen]    = useState(false);
   const dropdownRef = useRef(null);
   const notifRef    = useRef(null);
+  const sinoBtnRef  = useRef(null);
 
   const isInsideProject = location.pathname.startsWith('/project/');
   const isOverviewActive = location.pathname === '/projects' || isInsideProject;
 
-  const { notificacoes, unreadCount, abrirDetalhe } = useNotificacoesCtx();
+  const { sino, unreadCount, erros, abrirDetalhe } = useNotificacoesCtx();
 
   const handleLogout = () => { logout(); navigate('/login'); };
 
   // O sino mostra só as 6 mais recentes, separadas em Novas e Anteriores; o resto fica na página.
-  const recentes   = ordenar(notificacoes).slice(0, 6);
+  const recentes   = sino.slice(0, 6);
   const novas      = recentes.filter(n => !n.lida);
   const anteriores = recentes.filter(n => n.lida);
+
+  // Texto do botão para leitor de tela: inclui a contagem e o erro, que o badge só mostra em visual.
+  const rotuloSino = [
+    'Notificações',
+    unreadCount > 0 ? `${unreadCount} não lida${unreadCount > 1 ? 's' : ''}` : null,
+    erros.contador ? 'não foi possível carregar o número de não lidas' : null,
+  ].filter(Boolean).join(', ');
+  const mensagemErro = [erros.contador, erros.sino, erros.acao].filter(Boolean);
+
+  const fecharSino = () => { setNotifOpen(false); sinoBtnRef.current?.focus(); };
 
   const renderItem = n => (
     <button
       key={n.id}
+      type="button"
       className={`${styles.notifItem} ${!n.lida ? styles.notifItemUnread : ''}`}
-      onClick={() => { setNotifOpen(false); abrirDetalhe(n); }}
+      onClick={() => { sinoBtnRef.current?.focus(); setNotifOpen(false); abrirDetalhe(n); }}
     >
       <NotifIcon tipo={n.tipo} />
       <div className={styles.notifBody}>
         <p className={styles.notifMsg}>{n.mensagem}</p>
         <span className={styles.notifTime}>{fmtRelative(n.criadoEm)}</span>
       </div>
-      {!n.lida && <span className={styles.notifDot} />}
+      {!n.lida && (<><span className={styles.notifDot} aria-hidden="true" /><span className="sr-only">Não lida</span></>)}
     </button>
   );
 
@@ -143,53 +153,68 @@ export default function Topbar() {
       <div className={styles.right}>
 
         {/* Bell */}
-        {isInsideProject && (
-          <div className={styles.notifWrap} ref={notifRef}>
-            <button
-              className={styles.iconBtn}
-              aria-label="Notificações"
-              onClick={() => setNotifOpen(o => !o)}
-            >
-              <BellIcon />
-              {unreadCount > 0 && (
-                <span className={styles.notifBadge}>
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </button>
-
-            {notifOpen && (
-              <div className={styles.notifDropdown}>
-                <div className={styles.notifHeader}>
-                  <span className={styles.notifTitle}>Notificações</span>
-                  {unreadCount > 0 && (
-                    <span className={styles.notifCount}>
-                      {unreadCount} não lida{unreadCount > 1 ? 's' : ''}
-                    </span>
-                  )}
-                </div>
-                <div className={styles.notifList}>
-                  {recentes.length === 0 ? (
-                    <p className={styles.notifEmpty}>Nenhuma notificação.</p>
-                  ) : (
-                    <>
-                      {novas.length > 0 && <p className={styles.notifSection}>Novas</p>}
-                      {novas.map(renderItem)}
-                      {anteriores.length > 0 && <p className={styles.notifSection}>Anteriores</p>}
-                      {anteriores.map(renderItem)}
-                    </>
-                  )}
-                </div>
-                <button
-                  className={styles.notifFooter}
-                  onClick={() => { setNotifOpen(false); navigate(`/project/${projectId}/notificacoes`); }}
-                >
-                  Ver todas as notificações
-                </button>
-              </div>
+        <div
+          className={styles.notifWrap}
+          ref={notifRef}
+          onKeyDown={e => { if (e.key === 'Escape' && notifOpen) { e.stopPropagation(); fecharSino(); } }}
+        >
+          <button
+            type="button"
+            ref={sinoBtnRef}
+            className={styles.iconBtn}
+            aria-label={rotuloSino}
+            aria-expanded={notifOpen}
+            aria-controls="sino-notificacoes"
+            onClick={() => setNotifOpen(o => !o)}
+          >
+            <BellIcon />
+            {unreadCount > 0 && (
+              <span className={styles.notifBadge} aria-hidden="true">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
-          </div>
-        )}
+            {unreadCount === 0 && erros.contador && (
+              <span className={styles.notifBadge} aria-hidden="true">!</span>
+            )}
+          </button>
+
+          {notifOpen && (
+            <div className={styles.notifDropdown} id="sino-notificacoes">
+              <div className={styles.notifHeader}>
+                <span className={styles.notifTitle}>Notificações</span>
+                {unreadCount > 0 && (
+                  <span className={styles.notifCount}>
+                    {unreadCount} não lida{unreadCount > 1 ? 's' : ''}
+                  </span>
+                )}
+              </div>
+              {mensagemErro.length > 0 && (
+                <div role="alert">
+                  {mensagemErro.map(m => <p key={m} className={styles.notifErro}>{m}</p>)}
+                </div>
+              )}
+              <div className={styles.notifList}>
+                {recentes.length === 0 ? (
+                  !erros.sino && <p className={styles.notifEmpty}>Nenhuma notificação.</p>
+                ) : (
+                  <>
+                    {novas.length > 0 && <p className={styles.notifSection}>Novas</p>}
+                    {novas.map(renderItem)}
+                    {anteriores.length > 0 && <p className={styles.notifSection}>Anteriores</p>}
+                    {anteriores.map(renderItem)}
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className={styles.notifFooter}
+                onClick={() => { setNotifOpen(false); navigate('/notificacoes'); }}
+              >
+                Ver todas as notificações
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Avatar */}
         <div className={styles.avatarWrap} ref={dropdownRef}>

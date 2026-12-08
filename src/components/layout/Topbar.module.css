@@ -247,6 +247,15 @@
   text-align: center;
 }
 
+.notifErro {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
 .notifItem {
   width: 100%;
   display: flex;

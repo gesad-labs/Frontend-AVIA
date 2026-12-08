@@ -21,6 +21,11 @@
     font-family: var(--font-family);
 }
 
+/* O foco entra no diálogo ao abrir; o foco visível fica nos botões. */
+.modal:focus {
+    outline: none;
+}
+
 .topo {
     display: flex;
     align-items: center;
