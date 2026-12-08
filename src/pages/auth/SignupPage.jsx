@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { SENHA_TAMANHO_MAXIMO } from '../../utils/senha'
 import { REQUISITOS_SENHA, validarCadastro } from '../../utils/cadastro'
-import Toast from '../../components/ui/Toast'
+import AlertToast from '../../components/feedback/AlertToast'
 import styles from './SignupPage.module.css'
 import { MENSAGEM_GENERICA } from '../../utils/errors'
 
@@ -104,7 +104,7 @@ export default function SignupPage() {
 
   return (
     <div className={styles.page}>
-      {toast && <Toast message={toast} onClose={fecharToast} />}
+      {toast && <AlertToast mensagem={toast} onFechar={fecharToast} />}
       <div className={styles.aviaWatermark}>AVIA</div>
 
       <div className={styles.wrapper}>
