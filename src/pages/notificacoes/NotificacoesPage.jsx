@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNotificacoesCtx } from '../../contexts/NotificacoesContext'
 import NotificacaoIcone from '../../components/notificacoes/NotificacaoIcone'
 import {
-    FILTROS, ordenar, separarPorPeriodo, agruparPorDia, formatarHora, nomeAutor,
+    FILTROS, ordenar, agruparPorDia, formatarHora, nomeAutor,
 } from '../../utils/notificacoes'
 import styles from './NotificacoesPage.module.css'
 
@@ -25,8 +25,6 @@ function CardInsight({ rotulo, valor, sufixo, detalhe, tom }) {
 export default function NotificacoesPage() {
     const { historico, insights, abrirHistorico, carregarMais, marcarTodasLidas, abrirDetalhe, unreadCount, erros } = useNotificacoesCtx()
     const { filtro, itens, temMais, carregando, erro } = historico
-    // "Antigas" só muda a visão: o back já entrega tudo em ordem, em páginas de 6.
-    const [antigas, setAntigas] = useState(false)
     const [marcando, setMarcando] = useState(false)
 
     useEffect(() => { abrirHistorico('todas') }, [abrirHistorico])
@@ -36,16 +34,12 @@ export default function NotificacoesPage() {
         try { await marcarTodasLidas() } finally { setMarcando(false) }
     }
 
-    const trocarFiltro = id => { setAntigas(false); abrirHistorico(id) }
+    const trocarFiltro = id => abrirHistorico(id)
 
     const ordenadas = useMemo(() => ordenar(itens), [itens])
-    const { recentes, antigas: lidasAntigas } = useMemo(() => separarPorPeriodo(ordenadas), [ordenadas])
-
-    const visiveis = antigas ? ordenadas : recentes
-    const grupos = agruparPorDia(visiveis)
-    // Enquanto tudo o que foi carregado é recente, o próximo bloco continua sendo "mais recentes".
-    const podeMais = temMais && (antigas || lidasAntigas.length === 0)
-    const podeAntigas = !antigas && (lidasAntigas.length > 0 || (temMais && recentes.length === 0 && itens.length > 0))
+    // O back entrega as notificações em ordem, 6 por página: a tela mostra tudo o que foi carregado.
+    const grupos = agruparPorDia(ordenadas)
+    const podeMais = temMais
 
     const pessoas = (insights?.pessoasRelacionadas ?? []).map(p => p.nome)
     const ultima = insights?.mencoesRecentes?.[0]
@@ -96,12 +90,8 @@ export default function NotificacoesPage() {
                     {erro} <button type="button" className={styles.link} onClick={() => abrirHistorico(filtro)}>Tentar novamente</button>
                 </p>
             )}
-            {!carregando && !erro && visiveis.length === 0 && (
-                <p className={styles.estado}>
-                    {itens.length === 0
-                        ? VAZIO_POR_FILTRO[filtro]
-                        : 'Nenhuma notificação recente neste filtro.'}
-                </p>
+            {!carregando && !erro && itens.length === 0 && (
+                <p className={styles.estado}>{VAZIO_POR_FILTRO[filtro]}</p>
             )}
 
             {grupos.map(g => (
@@ -131,20 +121,16 @@ export default function NotificacoesPage() {
                 </section>
             ))}
 
-            {(podeMais || podeAntigas) && (
+            {podeMais && (
                 <div className={styles.rodape}>
-                    {podeMais && (
-                        <button type="button" className={styles.carregar}
-                            disabled={carregando} onClick={carregarMais}>
-                            Carregar mais notificações
-                        </button>
-                    )}
-                    {podeAntigas && (
-                        <button type="button" className={styles.carregar}
-                            onClick={() => setAntigas(true)}>
-                            Carregar notificações antigas
-                        </button>
-                    )}
+                    <button type="button" className={styles.carregar}
+                        disabled={carregando} onClick={carregarMais}>
+                        Carregar mais notificações
+                    </button>
+                    <button type="button" className={styles.carregar}
+                        disabled={carregando} onClick={carregarMais}>
+                        Carregar notificações antigas
+                    </button>
                 </div>
             )}
         </div>

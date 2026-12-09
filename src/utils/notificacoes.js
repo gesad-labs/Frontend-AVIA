@@ -5,7 +5,6 @@
    Também vêm: projetoId, tarefaId, numeroTarefa, autorId, autorNome.
    ─────────────────────────────────────────────────────────────────── */
 
-export const DIAS_RECENTES = 7   // o que passa disso só aparece em "Carregar notificações antigas"
 
 export const TIPO_MENCAO = 'MENCIONADO_COMENTARIO'
 // Tipos de alerta/problema do sistema (mesmos nomes do enum TipoNotificacao do back).
@@ -41,15 +40,6 @@ export function nomeAutor(n) {
 /* Mais nova primeiro; empate resolvido pelo id. */
 export function ordenar(lista) {
   return [...lista].sort((a, b) => timestamp(b) - timestamp(a) || (b.id ?? 0) - (a.id ?? 0))
-}
-
-/* Separa em "recentes" (últimos DIAS_RECENTES dias) e "antigas". Mantém a ordem recebida. */
-export function separarPorPeriodo(lista, agora = Date.now()) {
-  const limite = agora - DIAS_RECENTES * DIA_MS
-  const recentes = []
-  const antigas = []
-  lista.forEach(n => (timestamp(n) >= limite ? recentes : antigas).push(n))
-  return { recentes, antigas }
 }
 
 /* ── Dias ── */
