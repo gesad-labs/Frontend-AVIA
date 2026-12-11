@@ -1,0 +1,105 @@
+name: Version bump
+
+# Quando a develop é promovida para a main, calcula a próxima versão (SemVer) a partir
+# dos identificadores nos commits desde a última tag e atualiza o arquivo VERSION.
+# Regras (o mesmo fluxo de versionamento do SGG):
+#   [MAJOR] sobe o MAJOR, [FEAT] sobe o MINOR, [FIX] e [PERF] sobem o PATCH.
+#   [DEVOPS], [CHORE], [REFACTOR], [DOCS], [TEST], [STYLE] não alteram a versão.
+# Depois do commit, publica a tag e a release (o release.yml pula se ela já existir).
+# Se o VERSION já foi editado à mão para uma versão maior que a última tag, nada é recalculado.
+# Se a main for protegida, crie o segredo AUTOMERGE_TOKEN (PAT ou GitHub App com permissão de push).
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [VERSION]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Calcula e publica a versão
+    runs-on: [self-hosted, gesad]
+    timeout-minutes: 10
+    steps:
+      - name: Garante o gh CLI no runner
+        run: |
+          if ! command -v gh >/dev/null 2>&1; then
+            GH_VERSION=2.83.0
+            GH_DIR="$RUNNER_TOOL_CACHE/gh/$GH_VERSION"
+            if [ ! -x "$GH_DIR/bin/gh" ]; then
+              GH_TMP=$(mktemp -d)
+              curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" | tar -xz -C "$GH_TMP" --strip-components=1
+              mkdir -p "$(dirname "$GH_DIR")"
+              mv -T "$GH_TMP" "$GH_DIR" 2>/dev/null || rm -rf "$GH_TMP"
+            fi
+            echo "$GH_DIR/bin" >> "$GITHUB_PATH"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ secrets.AUTOMERGE_TOKEN || github.token }}
+
+      - name: Calcula a próxima versão
+        id: calc
+        run: |
+          CURRENT=$(tr -d '[:space:]' < VERSION)
+          LAST_TAG=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n1)
+          LAST=${LAST_TAG#v}
+          echo "VERSION atual: $CURRENT | última tag: ${LAST_TAG:-nenhuma}"
+
+          if [ -n "$LAST" ] && [ "$CURRENT" != "$LAST" ] && [ "$(printf '%s\n%s\n' "$CURRENT" "$LAST" | sort -V | tail -n1)" = "$CURRENT" ]; then
+            echo "VERSION ($CURRENT) já está à frente da última tag ($LAST); o release.yml publica."
+            echo "bump=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -n "$LAST_TAG" ]; then RANGE="$LAST_TAG..HEAD"; else RANGE="HEAD"; fi
+          SUBJECTS=$(git log "$RANGE" --no-merges --format=%s)
+          echo "Commits analisados:"; echo "$SUBJECTS"
+
+          if grep -qE '\[MAJOR\]' <<<"$SUBJECTS"; then LEVEL=major
+          elif grep -qE '\[FEAT\]' <<<"$SUBJECTS"; then LEVEL=minor
+          elif grep -qE '\[(FIX|PERF)\]' <<<"$SUBJECTS"; then LEVEL=patch
+          else LEVEL=none; fi
+
+          IFS=. read -r MA MI PA <<<"$CURRENT"
+          case "$LEVEL" in
+            major) NEW="$((MA + 1)).0.0" ;;
+            minor) NEW="$MA.$((MI + 1)).0" ;;
+            patch) NEW="$MA.$MI.$((PA + 1))" ;;
+            *) NEW="$CURRENT" ;;
+          esac
+          echo "Nível: $LEVEL -> $NEW"
+          echo "bump=$LEVEL" >> "$GITHUB_OUTPUT"
+          echo "version=$NEW" >> "$GITHUB_OUTPUT"
+
+      - name: Atualiza o VERSION e publica a release
+        if: steps.calc.outputs.bump != 'none'
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || github.token }}
+          NEW_VERSION: ${{ steps.calc.outputs.version }}
+        run: |
+          echo "$NEW_VERSION" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION
+          git commit -m "[DEVOPS] Bump version to $NEW_VERSION [skip ci]"
+          git push origin HEAD:main
+          TAG="v$NEW_VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release $TAG já existe."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$(git rev-parse HEAD)" \
+            --title "$TAG" \
+            --generate-notes
